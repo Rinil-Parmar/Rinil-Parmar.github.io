@@ -11,7 +11,13 @@ const GRAPHITE_LIGHT = "#2a2f35";
 const MINT = "#4adecd";
 const VISOR = "#0e0f11";
 
-function Robot({ pressed }: { pressed: boolean }) {
+function Robot({
+  pressed,
+  reducedMotion,
+}: {
+  pressed: boolean;
+  reducedMotion: boolean;
+}) {
   const root = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
   const leftEye = useRef<THREE.Mesh>(null);
@@ -45,7 +51,8 @@ function Robot({ pressed }: { pressed: boolean }) {
         p.x * 0.2,
         1 - Math.pow(0.01, delta),
       );
-      root.current.position.y = Math.sin(t * 1.4) * 0.05 - 0.1;
+      // Idle bob is autonomous motion — skip it under reduced motion.
+      root.current.position.y = reducedMotion ? -0.1 : Math.sin(t * 1.4) * 0.05 - 0.1;
     }
 
     // Eyes brighten and narrow when pressed (a little "focus").
@@ -62,10 +69,10 @@ function Robot({ pressed }: { pressed: boolean }) {
       );
     }
 
-    // Antenna light pulses.
+    // Antenna light pulses (autonomous — hold steady under reduced motion).
     if (antenna.current) {
       const mat = antenna.current.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = 1.5 + Math.sin(t * 3) * 0.8;
+      mat.emissiveIntensity = reducedMotion ? 1.8 : 1.5 + Math.sin(t * 3) * 0.8;
     }
   });
 
@@ -129,7 +136,11 @@ function Robot({ pressed }: { pressed: boolean }) {
   );
 }
 
-export default function CharacterScene() {
+export default function CharacterScene({
+  reducedMotion = false,
+}: {
+  reducedMotion?: boolean;
+}) {
   const [pressed, setPressed] = useState(false);
 
   return (
@@ -145,7 +156,7 @@ export default function CharacterScene() {
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 6, 5]} intensity={2.2} />
       <directionalLight position={[-5, 2, -3]} intensity={0.8} color={MINT} />
-      <Robot pressed={pressed} />
+      <Robot pressed={pressed} reducedMotion={reducedMotion} />
       <ContactShadows
         position={[0, -1.6, 0]}
         opacity={0.35}

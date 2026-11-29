@@ -27,35 +27,31 @@ export function Character3D({
   hint?: string;
 }) {
   const [enabled, setEnabled] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
-    // Only on large screens (where the hero column is shown), with motion on.
+    // Shown on large screens with WebGL. Reduced motion doesn't hide the
+    // character — it only disables the autonomous idle animation (the
+    // cursor-follow is user-initiated, which reduced-motion permits).
     const smallScreen = window.matchMedia("(max-width: 1023px)").matches;
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const hasWebGL = (() => {
       try {
         const c = document.createElement("canvas");
-        return !!(
-          c.getContext("webgl2") || c.getContext("webgl")
-        );
+        return !!(c.getContext("webgl2") || c.getContext("webgl"));
       } catch {
         return false;
       }
     })();
 
-    if (hasWebGL && (force || (!smallScreen && !reduceMotion))) setEnabled(true);
+    setReducedMotion(reduce);
+    if (hasWebGL && (force || !smallScreen)) setEnabled(true);
   }, [force]);
 
   if (!enabled) {
-    // Graceful fallback: a quiet branded placeholder, no 3D cost.
+    // Fallback (no WebGL, or small screen): a quiet branded mark, no 3D cost.
     return (
-      <div
-        className={className}
-        aria-hidden
-        role="presentation"
-      >
+      <div className={className} aria-hidden role="presentation">
         <div className="flex h-full w-full items-center justify-center">
           <span className="font-mono text-5xl font-medium text-ink-muted/40 sm:text-7xl">
             RP<span className="text-accent/60">.</span>
@@ -67,7 +63,7 @@ export function Character3D({
 
   return (
     <div className={`relative ${className ?? ""}`} aria-hidden role="presentation">
-      <CharacterScene />
+      <CharacterScene reducedMotion={reducedMotion} />
       {hint && (
         <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[0.625rem] tracking-widest text-ink-muted opacity-70">
           {hint}
