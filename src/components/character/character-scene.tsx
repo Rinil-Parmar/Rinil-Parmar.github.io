@@ -1,13 +1,30 @@
 "use client";
 
 import { useRef, useState, type RefObject } from "react";
-import { Canvas, useFrame, type ThreeElements } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type ThreeElements } from "@react-three/fiber";
 import { RoundedBox, ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 
 // Normalized pointer (-1..1) plus press, fed from a window listener when the
 // canvas is click-through (the scroll companion). -1..1 matches R3F's pointer.
 export type PointerState = { x: number; y: number; pressed: boolean };
+
+const lerp = THREE.MathUtils.lerp;
+
+// Frames the whole robot in the hero (dock 0) and zooms to the head when
+// docked (dock 1), so the small corner chip reads as a clear face.
+function CameraRig({ dockRef }: { dockRef?: RefObject<number> }) {
+  const { camera } = useThree();
+  useFrame(() => {
+    const d = dockRef?.current ?? 0;
+    camera.position.set(0, lerp(0.2, 0.46, d), lerp(5, 2.85, d));
+    const cam = camera as THREE.PerspectiveCamera;
+    cam.fov = lerp(42, 34, d);
+    cam.updateProjectionMatrix();
+    camera.lookAt(0, lerp(0, 0.46, d), 0);
+  });
+  return null;
+}
 
 // Palette (matches the Engineering Studio tokens).
 const GRAPHITE = "#1b1e22";
@@ -150,9 +167,11 @@ function Robot({
 export default function CharacterScene({
   reducedMotion = false,
   external,
+  dockRef,
 }: {
   reducedMotion?: boolean;
   external?: RefObject<PointerState | null>;
+  dockRef?: RefObject<number>;
 }) {
   const [pressed, setPressed] = useState(false);
 
@@ -166,6 +185,7 @@ export default function CharacterScene({
       onPointerLeave={() => setPressed(false)}
       style={{ touchAction: "none" }}
     >
+      <CameraRig dockRef={dockRef} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 6, 5]} intensity={2.2} />
       <directionalLight position={[-5, 2, -3]} intensity={0.8} color={MINT} />
