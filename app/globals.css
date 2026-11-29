@@ -172,3 +172,12 @@
     transform: none;
   }
 }
+
+/* When the 3D scroll companion is active, hide the hero's static fallback
+   mark and reveal the interaction hint. */
+html.has-robot .robot-fallback {
+  display: none;
+}
+html.has-robot .robot-hint {
+  opacity: 0.7;
+}

@@ -1,9 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, type ThreeElements } from "@react-three/fiber";
 import { RoundedBox, ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
+
+// Normalized pointer (-1..1) plus press, fed from a window listener when the
+// canvas is click-through (the scroll companion). -1..1 matches R3F's pointer.
+export type PointerState = { x: number; y: number; pressed: boolean };
 
 // Palette (matches the Engineering Studio tokens).
 const GRAPHITE = "#1b1e22";
@@ -14,9 +18,11 @@ const VISOR = "#0e0f11";
 function Robot({
   pressed,
   reducedMotion,
+  external,
 }: {
   pressed: boolean;
   reducedMotion: boolean;
+  external?: RefObject<PointerState | null>;
 }) {
   const root = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
@@ -26,12 +32,17 @@ function Robot({
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
-    const p = state.pointer; // normalized -1..1
+    // Use the window-driven pointer when provided (click-through companion),
+    // otherwise the canvas's own pointer (standalone /lab).
+    const ext = external?.current;
+    const px = ext ? ext.x : state.pointer.x;
+    const py = ext ? ext.y : state.pointer.y;
+    const isPressed = ext ? ext.pressed : pressed;
 
     // Head turns toward the cursor, clamped and smoothed.
     if (head.current) {
-      const targetY = p.x * 0.6;
-      const targetX = -p.y * 0.4;
+      const targetY = px * 0.6;
+      const targetX = -py * 0.4;
       head.current.rotation.y = THREE.MathUtils.lerp(
         head.current.rotation.y,
         targetY,
@@ -48,7 +59,7 @@ function Robot({
     if (root.current) {
       root.current.rotation.y = THREE.MathUtils.lerp(
         root.current.rotation.y,
-        p.x * 0.2,
+        px * 0.2,
         1 - Math.pow(0.01, delta),
       );
       // Idle bob is autonomous motion — skip it under reduced motion.
@@ -56,8 +67,8 @@ function Robot({
     }
 
     // Eyes brighten and narrow when pressed (a little "focus").
-    const targetScaleY = pressed ? 0.45 : 1;
-    const targetEmissive = pressed ? 3.2 : 1.6;
+    const targetScaleY = isPressed ? 0.45 : 1;
+    const targetEmissive = isPressed ? 3.2 : 1.6;
     for (const eye of [leftEye.current, rightEye.current]) {
       if (!eye) continue;
       eye.scale.y = THREE.MathUtils.lerp(eye.scale.y, targetScaleY, 0.25);
@@ -138,8 +149,10 @@ function Robot({
 
 export default function CharacterScene({
   reducedMotion = false,
+  external,
 }: {
   reducedMotion?: boolean;
+  external?: RefObject<PointerState | null>;
 }) {
   const [pressed, setPressed] = useState(false);
 
@@ -156,7 +169,7 @@ export default function CharacterScene({
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 6, 5]} intensity={2.2} />
       <directionalLight position={[-5, 2, -3]} intensity={0.8} color={MINT} />
-      <Robot pressed={pressed} reducedMotion={reducedMotion} />
+      <Robot pressed={pressed} reducedMotion={reducedMotion} external={external} />
       <ContactShadows
         position={[0, -1.6, 0]}
         opacity={0.35}

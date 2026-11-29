@@ -4,6 +4,7 @@ import { FeaturedWork } from "@/components/featured-work";
 import { ExperienceSection } from "@/components/experience-section";
 import { AboutSection } from "@/components/about-section";
 import { Footer } from "@/components/footer";
+import { CharacterCompanion } from "@/components/character/character-companion";
 
 export default function Home() {
   return (
@@ -16,6 +17,7 @@ export default function Home() {
         <AboutSection />
       </main>
       <Footer />
+      <CharacterCompanion />
     </>
   );
 }
