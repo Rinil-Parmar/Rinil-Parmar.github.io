@@ -20,15 +20,17 @@ function Placeholder({ label }: { label: string }) {
 export function Character3D({
   className,
   force = false,
+  hint,
 }: {
   className?: string;
   force?: boolean;
+  hint?: string;
 }) {
   const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
-    // Skip on small screens, when reduced motion is requested, or without WebGL.
-    const smallScreen = window.matchMedia("(max-width: 767px)").matches;
+    // Only on large screens (where the hero column is shown), with motion on.
+    const smallScreen = window.matchMedia("(max-width: 1023px)").matches;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -64,12 +66,13 @@ export function Character3D({
   }
 
   return (
-    <div
-      className={className}
-      aria-hidden
-      role="presentation"
-    >
+    <div className={`relative ${className ?? ""}`} aria-hidden role="presentation">
       <CharacterScene />
+      {hint && (
+        <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[0.625rem] tracking-widest text-ink-muted opacity-70">
+          {hint}
+        </span>
+      )}
     </div>
   );
 }
