@@ -7,9 +7,10 @@ import type { PointerState } from "./character-scene";
 const CharacterScene = dynamic(() => import("./character-scene"), { ssr: false });
 
 // Base (unscaled) canvas size — scaled down via transform, which stays crisp.
-const BASE_W = 420;
+// Narrow so the tall robot fills it with little side margin.
+const BASE_W = 320;
 const BASE_H = 440;
-const DOCK_H = 138; // docked widget height in px
+const DOCK_H = 178; // docked widget height in px
 const DOCK_SCALE = DOCK_H / BASE_H;
 const DOCK_W = Math.round(BASE_W * DOCK_SCALE);
 const MARGIN = 28;
@@ -32,9 +33,7 @@ export function CharacterCompanion() {
   const [label, setLabel] = useState<string | null>(null);
 
   const wrapRef = useRef<HTMLDivElement>(null);
-  const backingRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<PointerState>({ x: 0, y: 0, pressed: false });
-  const dockRef = useRef(0);
   const dockedRef = useRef(false);
 
   // Decide whether to run (desktop + WebGL). Reduced motion is allowed.
@@ -107,7 +106,6 @@ export function CharacterCompanion() {
         // scrolling up and down returns to the exact same size/position.
         const p = Math.min(Math.max(-r.top / (vh * 0.6), 0), 1);
         const dock = smoothstep(p);
-        dockRef.current = dock;
 
         const heroScale = r.height / BASE_H;
         const heroX = r.left + (r.width - BASE_W * heroScale) / 2;
@@ -125,7 +123,6 @@ export function CharacterCompanion() {
           wrap.style.opacity = "1";
           shown = true;
         }
-        if (backingRef.current) backingRef.current.style.opacity = String(dock);
 
         const isDocked = dock > 0.85;
         if (isDocked !== dockedRef.current) {
@@ -149,14 +146,6 @@ export function CharacterCompanion() {
 
   return (
     <>
-      {/* Widget backing — fades in only when docked. */}
-      <div
-        ref={backingRef}
-        aria-hidden
-        className="pointer-events-none fixed z-20 rounded-[20px] border border-border bg-surface opacity-0"
-        style={{ right: MARGIN, bottom: MARGIN, width: DOCK_W, height: DOCK_H }}
-      />
-
       {/* Speech bubble — section-aware, only while docked. */}
       {docked && label && (
         <div
@@ -177,7 +166,7 @@ export function CharacterCompanion() {
         className="pointer-events-none fixed left-0 top-0 z-30 opacity-0 [transform-origin:0_0]"
         style={{ width: BASE_W, height: BASE_H, willChange: "transform" }}
       >
-        <CharacterScene reducedMotion={reduced} external={pointer} dockRef={dockRef} />
+        <CharacterScene reducedMotion={reduced} external={pointer} />
       </div>
     </>
   );
