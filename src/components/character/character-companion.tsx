@@ -56,10 +56,10 @@ export function CharacterCompanion() {
   }, []);
 
   useEffect(() => {
-    if (!enabled || reduced || !visible) return;
+    if (!enabled || !visible) return;
     const reset = () => { pointer.current = { x: 0, y: 0, pressed: false }; };
     const move = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
+      if (event.pointerType === "touch") return;
       const rect = wrapRef.current?.getBoundingClientRect();
       if (!rect) return;
       pointer.current.x = Math.max(-1, Math.min(1, (event.clientX - rect.left - rect.width / 2) / (window.innerWidth / 2)));
@@ -77,13 +77,13 @@ export function CharacterCompanion() {
   }, [enabled, reduced, visible]);
 
   return (
-    <div ref={wrapRef} className="relative mx-auto hidden h-[360px] w-full max-w-[300px] lg:block" aria-hidden="true">
+    <div ref={wrapRef} className="relative mx-auto hidden h-[420px] w-full max-w-[340px] lg:block" aria-hidden="true">
       <span className={`absolute inset-0 flex items-center justify-center font-mono text-7xl font-medium text-ink-muted/40 ${enabled && ready ? "invisible" : ""}`}>
         RP<span className="text-accent/60">.</span>
       </span>
       {enabled && (
         <SceneBoundary onError={() => setReady(false)}>
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[330px]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[390px]">
             <CharacterScene reducedMotion={reduced} external={pointer} active={visible} onReady={() => setReady(true)} />
           </div>
         </SceneBoundary>

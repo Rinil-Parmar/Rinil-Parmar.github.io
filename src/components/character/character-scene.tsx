@@ -33,15 +33,17 @@ function Robot({
     const t = state.clock.elapsedTime;
     // Use the window-driven pointer when provided (click-through companion),
     // otherwise the canvas's own pointer (standalone /lab).
+    // Cursor-follow is user-initiated, so it stays on even under reduced
+    // motion; only the autonomous idle bob/pulse below is suppressed.
     const ext = external?.current;
-    const px = reducedMotion ? 0 : ext ? ext.x : state.pointer.x;
-    const py = reducedMotion ? 0 : ext ? ext.y : state.pointer.y;
-    const isPressed = !reducedMotion && (ext ? ext.pressed : pressed);
+    const px = ext ? ext.x : state.pointer.x;
+    const py = ext ? ext.y : state.pointer.y;
+    const isPressed = ext ? ext.pressed : pressed;
 
     // Head turns toward the cursor, clamped and smoothed.
     if (head.current) {
-      const targetY = px * 0.24;
-      const targetX = -py * 0.14;
+      const targetY = px * 0.6;
+      const targetX = -py * 0.4;
       head.current.rotation.y = THREE.MathUtils.lerp(
         head.current.rotation.y,
         targetY,
@@ -58,7 +60,7 @@ function Robot({
     if (root.current) {
       root.current.rotation.y = THREE.MathUtils.lerp(
         root.current.rotation.y,
-        px * 0.07,
+        px * 0.18,
         1 - Math.pow(0.01, delta),
       );
       // Idle bob is autonomous motion — skip it under reduced motion.
@@ -162,8 +164,8 @@ export default function CharacterScene({
   return (
     <Canvas
       // Leave breathing room above the antenna and around the turning head.
-      camera={{ position: [0, 0.1, 6.3], fov: 36 }}
-      frameloop={!active ? "never" : reducedMotion ? "demand" : "always"}
+      camera={{ position: [0, 0.1, 5.4], fov: 36 }}
+      frameloop={active ? "always" : "never"}
       dpr={[1, 1.5]}
       gl={{ antialias: true, alpha: true }}
       onCreated={({ camera }) => {
