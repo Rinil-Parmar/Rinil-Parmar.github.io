@@ -5,8 +5,7 @@ import { Canvas, useFrame, type ThreeElements } from "@react-three/fiber";
 import { RoundedBox, ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 
-// Normalized pointer (-1..1) plus press, fed from a window listener when the
-// canvas is click-through (the scroll companion). -1..1 matches R3F's pointer.
+// Normalized pointer (-1..1) for the decorative hero or standalone lab.
 export type PointerState = { x: number; y: number; pressed: boolean };
 
 // Palette (matches the Engineering Studio tokens).
@@ -35,14 +34,14 @@ function Robot({
     // Use the window-driven pointer when provided (click-through companion),
     // otherwise the canvas's own pointer (standalone /lab).
     const ext = external?.current;
-    const px = ext ? ext.x : state.pointer.x;
-    const py = ext ? ext.y : state.pointer.y;
-    const isPressed = ext ? ext.pressed : pressed;
+    const px = reducedMotion ? 0 : ext ? ext.x : state.pointer.x;
+    const py = reducedMotion ? 0 : ext ? ext.y : state.pointer.y;
+    const isPressed = !reducedMotion && (ext ? ext.pressed : pressed);
 
     // Head turns toward the cursor, clamped and smoothed.
     if (head.current) {
-      const targetY = px * 0.6;
-      const targetX = -py * 0.4;
+      const targetY = px * 0.24;
+      const targetX = -py * 0.14;
       head.current.rotation.y = THREE.MathUtils.lerp(
         head.current.rotation.y,
         targetY,
@@ -59,11 +58,11 @@ function Robot({
     if (root.current) {
       root.current.rotation.y = THREE.MathUtils.lerp(
         root.current.rotation.y,
-        px * 0.2,
+        px * 0.07,
         1 - Math.pow(0.01, delta),
       );
       // Idle bob is autonomous motion — skip it under reduced motion.
-      root.current.position.y = reducedMotion ? -0.1 : Math.sin(t * 1.4) * 0.05 - 0.1;
+      root.current.position.y = reducedMotion ? -0.1 : Math.sin(t * 1.1) * 0.025 - 0.1;
     }
 
     // Eyes brighten and narrow when pressed (a little "focus").
@@ -83,7 +82,7 @@ function Robot({
     // Antenna light pulses (autonomous — hold steady under reduced motion).
     if (antenna.current) {
       const mat = antenna.current.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = reducedMotion ? 1.8 : 1.5 + Math.sin(t * 3) * 0.8;
+      mat.emissiveIntensity = reducedMotion ? 1.5 : 1.5 + Math.sin(t * 1.5) * 0.2;
     }
   });
 
@@ -150,30 +149,39 @@ function Robot({
 export default function CharacterScene({
   reducedMotion = false,
   external,
+  active = true,
+  onReady,
 }: {
   reducedMotion?: boolean;
   external?: RefObject<PointerState | null>;
+  active?: boolean;
+  onReady?: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
 
   return (
     <Canvas
-      // One fixed camera framing the whole robot — docking is a plain scale,
-      // so the full robot stays visible and nothing clips.
-      camera={{ position: [0, 0.1, 4.6], fov: 36 }}
-      dpr={[1, 2]}
+      // Leave breathing room above the antenna and around the turning head.
+      camera={{ position: [0, 0.1, 6.3], fov: 36 }}
+      frameloop={!active ? "never" : reducedMotion ? "demand" : "always"}
+      dpr={[1, 1.5]}
       gl={{ antialias: true, alpha: true }}
-      onCreated={({ camera }) => camera.lookAt(0, 0.1, 0)}
+      onCreated={({ camera }) => {
+        camera.lookAt(0, 0.1, 0);
+        onReady?.();
+      }}
       onPointerDown={() => setPressed(true)}
       onPointerUp={() => setPressed(false)}
       onPointerLeave={() => setPressed(false)}
       style={{ touchAction: "none" }}
     >
-      <ambientLight intensity={0.6} />
+      <ambientLight intensity={1.2} />
+      <directionalLight position={[-3, 3, 4]} intensity={1.6} color="#dce8f2" />
       <directionalLight position={[4, 6, 5]} intensity={2.2} />
       <directionalLight position={[-5, 2, -3]} intensity={0.8} color={MINT} />
       <Robot pressed={pressed} reducedMotion={reducedMotion} external={external} />
       <ContactShadows
+        frames={1}
         position={[0, -1.6, 0]}
         opacity={0.35}
         scale={6}

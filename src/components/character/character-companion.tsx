@@ -1,173 +1,98 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import type { PointerState } from "./character-scene";
 
 const CharacterScene = dynamic(() => import("./character-scene"), { ssr: false });
 
-// Base (unscaled) canvas size — scaled down via transform, which stays crisp.
-// Narrow so the tall robot fills it with little side margin.
-const BASE_W = 320;
-const BASE_H = 440;
-const DOCK_H = 178; // docked widget height in px
-const DOCK_SCALE = DOCK_H / BASE_H;
-const DOCK_W = Math.round(BASE_W * DOCK_SCALE);
-const MARGIN = 28;
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const smoothstep = (p: number) => p * p * (3 - 2 * p);
-
-// What the robot "says" when docked and a section is in view.
-const SECTIONS: { id: string; label: string }[] = [
-  { id: "work", label: "This is my work" },
-  { id: "experience", label: "My experience" },
-  { id: "about", label: "A bit about me" },
-  { id: "contact", label: "Let's get in touch" },
-];
+// A decorative canvas must never take the rest of the portfolio down.
+class SceneBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onError(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 export function CharacterCompanion() {
   const [enabled, setEnabled] = useState(false);
   const [reduced, setReduced] = useState(false);
-  const [docked, setDocked] = useState(false);
-  const [label, setLabel] = useState<string | null>(null);
-
+  const [visible, setVisible] = useState(false);
+  const [ready, setReady] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<PointerState>({ x: 0, y: 0, pressed: false });
-  const dockedRef = useRef(false);
 
-  // Decide whether to run (desktop + WebGL). Reduced motion is allowed.
   useEffect(() => {
-    const smallScreen = window.matchMedia("(max-width: 1023px)").matches;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const hasWebGL = (() => {
-      try {
-        const c = document.createElement("canvas");
-        return !!(c.getContext("webgl2") || c.getContext("webgl"));
-      } catch {
-        return false;
-      }
-    })();
-    setReduced(reduce);
-    if (hasWebGL && !smallScreen) {
-      setEnabled(true);
-      document.documentElement.classList.add("has-robot");
-    }
-    return () => document.documentElement.classList.remove("has-robot");
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let hasWebGL = false;
+    try {
+      const canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      hasWebGL = !!gl;
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch { /* Keep the static mark when WebGL is unavailable. */ }
+    const syncScreen = () => {
+      setEnabled(desktop.matches && hasWebGL);
+      setReady(false);
+    };
+    const syncMotion = () => setReduced(motion.matches);
+    syncScreen();
+    syncMotion();
+    desktop.addEventListener("change", syncScreen);
+    motion.addEventListener("change", syncMotion);
+    return () => {
+      desktop.removeEventListener("change", syncScreen);
+      motion.removeEventListener("change", syncMotion);
+    };
   }, []);
 
-  // Section-aware label (only used while docked).
   useEffect(() => {
-    if (!enabled) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            const s = SECTIONS.find((x) => x.id === e.target.id);
-            if (s) setLabel(s.label);
-          }
-        }
-      },
-      { rootMargin: "-45% 0px -45% 0px", threshold: 0 },
-    );
-    const els = SECTIONS.map((s) => document.getElementById(s.id)).filter(
-      (el): el is HTMLElement => el !== null,
-    );
-    els.forEach((el) => observer.observe(el));
+    const element = wrapRef.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(element);
     return () => observer.disconnect();
-  }, [enabled]);
+  }, []);
 
-  // Window-driven pointer + deterministic scroll-dock loop.
   useEffect(() => {
-    if (!enabled) return;
-
-    const onMove = (e: PointerEvent) => {
-      pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1;
-      pointer.current.y = -((e.clientY / window.innerHeight) * 2 - 1);
+    if (!enabled || reduced || !visible) return;
+    const reset = () => { pointer.current = { x: 0, y: 0, pressed: false }; };
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      const rect = wrapRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      pointer.current.x = Math.max(-1, Math.min(1, (event.clientX - rect.left - rect.width / 2) / (window.innerWidth / 2)));
+      pointer.current.y = Math.max(-1, Math.min(1, -(event.clientY - rect.top - rect.height / 2) / (window.innerHeight / 2)));
     };
-    const onDown = () => (pointer.current.pressed = true);
-    const onUp = () => (pointer.current.pressed = false);
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerdown", onDown, { passive: true });
-    window.addEventListener("pointerup", onUp, { passive: true });
-
-    let raf = 0;
-    let shown = false;
-
-    const tick = () => {
-      const wrap = wrapRef.current;
-      const slot = document.getElementById("robot-slot");
-      if (wrap && slot) {
-        const r = slot.getBoundingClientRect();
-        const vh = window.innerHeight;
-        const vw = window.innerWidth;
-
-        // Dock is a pure function of scroll position — deterministic, so
-        // scrolling up and down returns to the exact same size/position.
-        const p = Math.min(Math.max(-r.top / (vh * 0.6), 0), 1);
-        const dock = smoothstep(p);
-
-        const heroScale = r.height / BASE_H;
-        const heroX = r.left + (r.width - BASE_W * heroScale) / 2;
-        const heroY = r.top;
-
-        const dockX = vw - MARGIN - DOCK_W;
-        const dockY = vh - MARGIN - DOCK_H;
-
-        const tx = Math.round(lerp(heroX, dockX, dock));
-        const ty = Math.round(lerp(heroY, dockY, dock));
-        const ts = lerp(heroScale, DOCK_SCALE, dock);
-
-        wrap.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${ts})`;
-        if (!shown) {
-          wrap.style.opacity = "1";
-          shown = true;
-        }
-
-        const isDocked = dock > 0.85;
-        if (isDocked !== dockedRef.current) {
-          dockedRef.current = isDocked;
-          setDocked(isDocked);
-        }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("blur", reset);
+    document.documentElement.addEventListener("pointerleave", reset);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointerup", onUp);
+      reset();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("blur", reset);
+      document.documentElement.removeEventListener("pointerleave", reset);
     };
-  }, [enabled]);
-
-  if (!enabled) return null;
+  }, [enabled, reduced, visible]);
 
   return (
-    <>
-      {/* Speech bubble — section-aware, only while docked. */}
-      {docked && label && (
-        <div
-          className="pointer-events-none fixed z-30"
-          style={{ right: MARGIN, bottom: MARGIN + DOCK_H + 12 }}
-        >
-          <div className="relative rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-ink shadow-lg">
-            {label}
-            <span className="absolute -bottom-1 right-6 h-2.5 w-2.5 rotate-45 border-b border-r border-border bg-surface" />
+    <div ref={wrapRef} className="relative mx-auto hidden h-[360px] w-full max-w-[300px] lg:block" aria-hidden="true">
+      <span className={`absolute inset-0 flex items-center justify-center font-mono text-7xl font-medium text-ink-muted/40 ${enabled && ready ? "invisible" : ""}`}>
+        RP<span className="text-accent/60">.</span>
+      </span>
+      {enabled && (
+        <SceneBoundary onError={() => setReady(false)}>
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[330px]">
+            <CharacterScene reducedMotion={reduced} external={pointer} active={visible} onReady={() => setReady(true)} />
           </div>
-        </div>
+        </SceneBoundary>
       )}
-
-      {/* The 3D canvas — click-through, moves from hero to the corner. */}
-      <div
-        ref={wrapRef}
-        aria-hidden
-        className="pointer-events-none fixed left-0 top-0 z-30 opacity-0 [transform-origin:0_0]"
-        style={{ width: BASE_W, height: BASE_H, willChange: "transform" }}
-      >
-        <CharacterScene reducedMotion={reduced} external={pointer} />
-      </div>
-    </>
+      {enabled && ready && !reduced && (
+        <span className="absolute bottom-0 inset-x-0 text-center font-mono text-[0.625rem] tracking-widest text-ink-muted">
+          a little curiosity, built in
+        </span>
+      )}
+    </div>
   );
 }

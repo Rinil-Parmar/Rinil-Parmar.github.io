@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, FileText } from "lucide-react";
 import { profile } from "@/data/profile";
+import { CharacterCompanion } from "./character/character-companion";
 
 export function Hero() {
   return (
@@ -54,16 +55,7 @@ export function Hero() {
             </div>
           </div>
 
-          {/* The scroll companion (CharacterCompanion) renders the robot over
-              this slot, then docks it to the corner as you scroll. */}
-          <div id="robot-slot" className="relative hidden h-[440px] lg:block">
-            <span className="robot-fallback absolute inset-0 flex items-center justify-center font-mono text-5xl font-medium text-ink-muted/40 sm:text-7xl">
-              RP<span className="text-accent/60">.</span>
-            </span>
-            <span className="robot-hint pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[0.625rem] tracking-widest text-ink-muted opacity-0">
-              moves with your cursor
-            </span>
-          </div>
+          <CharacterCompanion />
         </div>
       </div>
     </section>
